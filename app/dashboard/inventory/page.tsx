@@ -83,8 +83,8 @@ function InventoryContent() {
   const [formName, setFormName] = useState('');
   const [formCategory, setFormCategory] = useState<ProductCategory>('Tools');
   const [formDescription, setFormDescription] = useState('');
-  const [formUnitPrice, setFormUnitPrice] = useState<string>('19.99');
-  const [formCostPrice, setFormCostPrice] = useState<string>('10.00');
+  const [formUnitPrice, setFormUnitPrice] = useState<string>('500.00');
+  const [formCostPrice, setFormCostPrice] = useState<string>('300.00');
   const [formStock, setFormStock] = useState<string>('10');
   const [formMinStockLevel, setFormMinStockLevel] = useState<string>('5');
   const [formLocation, setFormLocation] = useState('');
@@ -97,8 +97,8 @@ function InventoryContent() {
     setFormName('');
     setFormCategory('Tools');
     setFormDescription('');
-    setFormUnitPrice('19.99');
-    setFormCostPrice('10.00');
+    setFormUnitPrice('500.00');
+    setFormCostPrice('300.00');
     setFormStock('10');
     setFormMinStockLevel('5');
     setFormLocation('Aisle 1');
@@ -545,7 +545,7 @@ function InventoryContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  Retail Unit Price ($) * (Positive Number &gt; 0)
+                  Retail Unit Price (₱) * (Positive Number &gt; 0)
                 </label>
                 <Input
                   type="number"
@@ -560,7 +560,7 @@ function InventoryContent() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  Internal Cost Price ($) (&ge; 0)
+                  Internal Cost Price (₱) (&ge; 0)
                 </label>
                 <Input
                   type="number"

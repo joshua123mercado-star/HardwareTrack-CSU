@@ -9,7 +9,7 @@ import {
   Download,
   Printer,
   Calendar,
-  DollarSign,
+  PhilippinePeso,
   TrendingUp,
   Receipt,
   Eye,
@@ -258,8 +258,8 @@ function ReportsContent() {
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">Filter: {dateFilter}</p>
                 </div>
-                <div className="h-12 w-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
-                  <DollarSign className="h-6 w-6" />
+                <div className="h-12 w-12 rounded-xl bg-emerald-50 dark:bg-emerald-950 flex items-center justify-center text-emerald-600">
+                  <PhilippinePeso className="h-6 w-6" />
                 </div>
               </CardContent>
             </Card>

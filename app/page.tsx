@@ -328,7 +328,7 @@ export default function PublicStockPage() {
                   Makita &amp; DeWalt Pro-Tool Trade-In Event
                 </h3>
                 <p className="text-xs text-orange-100 max-w-lg">
-                  Bring your old burned-out power drills or angle grinders to our service counter and get up to <strong>$50 store credit</strong> on any 20V brushless upgrade!
+                  Bring your old burned-out power drills or angle grinders to our service counter and get up to <strong>₱50 store credit</strong> on any 20V brushless upgrade!
                 </p>
               </div>
               <div className="shrink-0">
@@ -384,7 +384,7 @@ export default function PublicStockPage() {
               </p>
               <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex items-center justify-between text-xs">
                 <span className="text-slate-500">Starts at</span>
-                <span className="font-bold text-emerald-700 text-sm">$39.99 flat-rate</span>
+                <span className="font-bold text-emerald-700 text-sm">₱39.99 flat-rate</span>
               </div>
             </div>
 
