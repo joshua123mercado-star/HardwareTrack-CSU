@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Package,
   ShoppingCart,
@@ -27,7 +27,16 @@ interface DashboardSidebarProps {
 }
 
 export function DashboardSidebar({ onCloseMobile }: DashboardSidebarProps) {
+  return (
+    <Suspense fallback={<aside className="flex flex-col h-full bg-white border-r border-slate-200 w-64 select-none" />}>
+      <DashboardSidebarInner onCloseMobile={onCloseMobile} />
+    </Suspense>
+  );
+}
+
+function DashboardSidebarInner({ onCloseMobile }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { currentUser, switchRole, logout, products, resetToMockData } = useHardwareStore();
 
@@ -188,10 +197,11 @@ export function DashboardSidebar({ onCloseMobile }: DashboardSidebarProps) {
                 )}
               </div>
               {group.items.map(item => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href.includes('?') &&
-                    pathname === item.href.split('?')[0]);
+                const [itemPath, itemQuery] = item.href.split('?');
+                const filterParam = searchParams.get('filter');
+                const isActive = itemQuery
+                  ? pathname === itemPath && filterParam === new URLSearchParams(itemQuery).get('filter')
+                  : pathname === itemPath && !(itemPath === '/dashboard/inventory' && filterParam === 'low');
 
                 return (
                   <Link

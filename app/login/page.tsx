@@ -22,7 +22,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useHardwareStore();
+  const { login, users } = useHardwareStore();
 
   const [username, setUsername] = useState('owner');
   const [password, setPassword] = useState('password123');
@@ -75,8 +75,9 @@ export default function LoginPage() {
   const handleQuickDemoLogin = (role: UserRole) => {
     setErrorMessage(null);
     setIsLoading(true);
-    const demoUser = role === 'owner' ? 'owner' : 'staff';
-    const demoPw = 'password123';
+    const activeRoleUser = users.find(u => u.role === role && u.status === 'active');
+    const demoUser = activeRoleUser?.username || (role === 'owner' ? 'owner' : 'staff');
+    const demoPw = activeRoleUser?.password || 'password123';
     setUsername(demoUser);
     setPassword(demoPw);
     setSelectedRole(role);
@@ -86,7 +87,7 @@ export default function LoginPage() {
       if (res.success) {
         router.push('/dashboard');
       } else {
-        setErrorMessage('Quick login failed. Please try again.');
+        setErrorMessage(res.message || 'Quick login failed. Please try again.');
         setIsLoading(false);
       }
     }, 250);

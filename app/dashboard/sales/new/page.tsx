@@ -93,8 +93,9 @@ export default function RecordSalePOSPage() {
   const hasStockError = stockViolations.length > 0;
 
   // Tendered and change calculation
-  const tenderedNum = parseFloat(tenderedAmount || '0');
-  const changeDue = paymentMethod === 'Cash' && tenderedNum >= cartTotal ? tenderedNum - cartTotal : 0;
+  const parsedTendered = parseFloat(tenderedAmount);
+  const tenderedNum = Number.isFinite(parsedTendered) ? parsedTendered : 0;
+  const changeDue = paymentMethod === 'Cash' && tenderedNum >= cartTotal ? Number((tenderedNum - cartTotal).toFixed(2)) : 0;
   const isInsufficientCash = paymentMethod === 'Cash' && cartTotal > 0 && tenderedNum < cartTotal;
 
   // Add product to cart handler
@@ -222,14 +223,14 @@ export default function RecordSalePOSPage() {
                       onClick={() => handleAddProduct(product)}
                       className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between cursor-pointer ${
                         isOutOfStock
-                          ? 'opacity-50 bg-slate-100 /40 border-slate-200  cursor-not-allowed'
-                          : 'bg-white  border-slate-200  hover:border-amber-500 hover:shadow-md'
+                          ? 'opacity-50 bg-slate-100 border-slate-200 cursor-not-allowed'
+                          : 'bg-white border-slate-200 hover:border-blue-500 hover:shadow-md'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                           <span>{product.sku}</span>
-                          <span className="font-semibold text-amber-700 dark:text-amber-400">
+                          <span className="font-semibold text-blue-700">
                             {product.category}
                           </span>
                         </div>
@@ -238,8 +239,8 @@ export default function RecordSalePOSPage() {
                         </h4>
                       </div>
 
-                      <div className="mt-3 pt-2 border-t border-slate-100  flex items-center justify-between">
-                        <span className="text-base font-black text-slate-900 dark:text-white">
+                      <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-base font-black text-slate-900">
                           {formatCurrency(product.unitPrice)}
                         </span>
 
@@ -269,7 +270,7 @@ export default function RecordSalePOSPage() {
                 </CardDescription>
               </div>
 
-              <span className="font-mono text-xs font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded">
+              <span className="font-mono text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
                 Register #1
               </span>
             </CardHeader>
@@ -280,7 +281,7 @@ export default function RecordSalePOSPage() {
                 <Alert variant="destructive" className="py-2.5">
                   <AlertTitle className="flex items-center gap-1.5 font-bold">
                     <AlertTriangle className="h-4 w-4" />
-                    Insufficient stock
+                    {hasStockError ? 'Insufficient Stock' : 'Checkout Error'}
                   </AlertTitle>
                   <AlertDescription>
                     {saleError && <p>{saleError}</p>}
@@ -317,8 +318,8 @@ export default function RecordSalePOSPage() {
                         key={item.product.id}
                         className={`p-3 rounded-xl border text-xs transition-colors ${
                           isExceeded
-                            ? 'border-red-300 bg-red-50/60 dark:border-red-800 dark:bg-red-950/40'
-                            : 'border-slate-200  bg-slate-50/50 /40'
+                            ? 'border-red-300 bg-red-50/60'
+                            : 'border-slate-200 bg-slate-50/50'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -346,12 +347,13 @@ export default function RecordSalePOSPage() {
                         </div>
 
                         {/* Quantity Counter & Subtotal */}
-                        <div className="mt-2 flex items-center justify-between pt-2 border-t border-slate-200/60 /60">
+                        <div className="mt-2 flex items-center justify-between pt-2 border-t border-slate-200/60">
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
+                              aria-label={`Decrease quantity of ${item.product.name}`}
                               onClick={() => updateCartQuantity(item.product.id, item.quantity - 1)}
-                              className="h-6 w-6 rounded bg-white  border border-slate-300  flex items-center justify-center hover:bg-slate-100 font-bold"
+                              className="h-6 w-6 rounded bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 font-bold"
                             >
                               <Minus className="h-3 w-3" />
                             </button>
@@ -360,8 +362,9 @@ export default function RecordSalePOSPage() {
                             </span>
                             <button
                               type="button"
+                              aria-label={`Increase quantity of ${item.product.name}`}
                               onClick={() => updateCartQuantity(item.product.id, item.quantity + 1)}
-                              className="h-6 w-6 rounded bg-white  border border-slate-300  flex items-center justify-center hover:bg-slate-100 font-bold"
+                              className="h-6 w-6 rounded bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 font-bold"
                             >
                               <Plus className="h-3 w-3" />
                             </button>
@@ -378,24 +381,24 @@ export default function RecordSalePOSPage() {
               </div>
 
               {/* Price Calculation Box */}
-              <div className="pt-3 border-t border-slate-200  space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-600 ">
+              <div className="pt-3 border-t border-slate-200 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
                   <span className="font-mono">{formatCurrency(cartSubtotal)}</span>
                 </div>
-                <div className="flex justify-between text-slate-600 ">
+                <div className="flex justify-between text-slate-600">
                   <span>Sales Tax (8%)</span>
                   <span className="font-mono">{formatCurrency(cartTax)}</span>
                 </div>
-                <div className="flex justify-between text-base font-black text-slate-900 dark:text-white pt-2 border-t border-slate-200 ">
+                <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
                   <span>Total Amount</span>
                   <span className="text-blue-600 font-mono">{formatCurrency(cartTotal)}</span>
                 </div>
               </div>
 
               {/* Payment Method Selector */}
-              <div className="space-y-2 pt-2 border-t border-slate-200 ">
-                <label className="text-xs font-semibold text-slate-700 ">
+              <div className="space-y-2 pt-2 border-t border-slate-200">
+                <label className="text-xs font-semibold text-slate-700">
                   Select Payment Method
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -404,8 +407,8 @@ export default function RecordSalePOSPage() {
                     onClick={() => setPaymentMethod('Cash')}
                     className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold gap-1.5 transition-all cursor-pointer ${
                       paymentMethod === 'Cash'
-                        ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-2 ring-blue-500/20'
-                        : 'border-slate-200  hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-600 '
+                        ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
                     }`}
                   >
                     <Banknote className="h-4 w-4" />
@@ -416,8 +419,8 @@ export default function RecordSalePOSPage() {
                     onClick={() => setPaymentMethod('Card')}
                     className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold gap-1.5 transition-all cursor-pointer ${
                       paymentMethod === 'Card'
-                        ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-2 ring-blue-500/20'
-                        : 'border-slate-200  hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-600 '
+                        ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
                     }`}
                   >
                     <CreditCard className="h-4 w-4" />
@@ -428,8 +431,8 @@ export default function RecordSalePOSPage() {
                     onClick={() => setPaymentMethod('Digital Transfer')}
                     className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold gap-1.5 transition-all cursor-pointer ${
                       paymentMethod === 'Digital Transfer'
-                        ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-2 ring-blue-500/20'
-                        : 'border-slate-200  hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-600 '
+                        ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
                     }`}
                   >
                     <Smartphone className="h-4 w-4" />
@@ -440,9 +443,9 @@ export default function RecordSalePOSPage() {
 
               {/* Cash Tendered Input & Change Output */}
               {paymentMethod === 'Cash' && cart.length > 0 && (
-                <div className="p-3 bg-slate-50 /50 rounded-xl space-y-2 text-xs border border-slate-200 ">
+                <div className="p-3 bg-slate-50 rounded-xl space-y-2 text-xs border border-slate-200">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-700 ">Amount Tendered ($):</span>
+                    <span className="font-semibold text-slate-700">Amount Tendered ($):</span>
                     <Input
                       type="number"
                       step="0.01"
@@ -459,7 +462,7 @@ export default function RecordSalePOSPage() {
                       <span className="font-mono text-sm">{formatCurrency(changeDue)}</span>
                     </div>
                   )}
-                  {isInsufficientCash && (
+                  {tenderedAmount !== '' && isInsufficientCash && (
                     <p className="text-[11px] text-red-600 font-semibold">
                       Tendered amount is less than total amount.
                     </p>
@@ -488,7 +491,7 @@ export default function RecordSalePOSPage() {
           {completedSale && (
             <div className="space-y-4">
               <div className="text-center space-y-1">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400 mb-2">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 mb-2">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
                 <DialogTitle className="text-xl font-black">Transaction Completed!</DialogTitle>
@@ -498,14 +501,14 @@ export default function RecordSalePOSPage() {
               </div>
 
               {/* Receipt Visual Paper Ticket */}
-              <div className="p-4 bg-slate-50 /80 rounded-xl border border-dashed border-slate-300  font-mono text-xs space-y-3">
-                <div className="text-center border-b border-slate-200  pb-2">
-                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">HARDWARE TRACK STORE</h3>
+              <div className="p-4 bg-slate-50/80 rounded-xl border border-dashed border-slate-300 font-mono text-xs space-y-3">
+                <div className="text-center border-b border-slate-200 pb-2">
+                  <h3 className="font-bold text-sm text-slate-900">HARDWARE TRACK STORE</h3>
                   <p className="text-[10px] text-slate-500">123 Industrial Boulevard, Sector 4</p>
                   <p className="text-[10px] text-slate-500">{formatDate(completedSale.timestamp)}</p>
                 </div>
 
-                <div className="space-y-1 border-b border-slate-200  pb-2">
+                <div className="space-y-1 border-b border-slate-200 pb-2">
                   {completedSale.items.map((item, idx) => (
                     <div key={idx} className="flex justify-between text-[11px]">
                       <span className="truncate pr-2">
@@ -525,7 +528,7 @@ export default function RecordSalePOSPage() {
                     <span>Tax (8%):</span>
                     <span>{formatCurrency(completedSale.tax)}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-sm text-slate-900 dark:text-white pt-1">
+                  <div className="flex justify-between font-bold text-sm text-slate-900 pt-1">
                     <span>TOTAL:</span>
                     <span>{formatCurrency(completedSale.total)}</span>
                   </div>

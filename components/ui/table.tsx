@@ -15,7 +15,7 @@ export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableEle
 export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn('border-b border-zinc-200 bg-zinc-50/75 dark:border-zinc-800 dark:bg-zinc-800/50 text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold', className)}
+      className={cn('border-b border-slate-200 bg-slate-50/75 text-xs uppercase tracking-wider text-slate-500 font-semibold', className)}
       {...props}
     />
   );
@@ -24,7 +24,7 @@ export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTa
 export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <tbody
-      className={cn('divide-y divide-zinc-200 dark:divide-zinc-800', className)}
+      className={cn('divide-y divide-slate-200', className)}
       {...props}
     />
   );
@@ -33,7 +33,7 @@ export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTabl
 export function TableFooter({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <tfoot
-      className={cn('border-t bg-zinc-50/50 font-medium dark:bg-zinc-800/50', className)}
+      className={cn('border-t bg-slate-50/50 font-medium', className)}
       {...props}
     />
   );
@@ -43,7 +43,7 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
   return (
     <tr
       className={cn(
-        'transition-colors hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50 data-[state=selected]:bg-zinc-100',
+        'transition-colors hover:bg-slate-50/80 data-[state=selected]:bg-slate-100',
         className
       )}
       {...props}
@@ -55,7 +55,7 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
   return (
     <th
       className={cn(
-        'h-11 px-4 text-left align-middle font-semibold text-zinc-600 dark:text-zinc-300 [&:has([role=checkbox])]:pr-0',
+        'h-11 px-4 text-left align-middle font-semibold text-slate-600 [&:has([role=checkbox])]:pr-0',
         className
       )}
       {...props}
@@ -66,9 +66,8 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
 export function TableCell({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn('p-4 align-middle text-zinc-700 dark:text-zinc-300 [&:has([role=checkbox])]:pr-0', className)}
+      className={cn('p-4 align-middle text-slate-700 [&:has([role=checkbox])]:pr-0', className)}
       {...props}
     />
   );
 }
-

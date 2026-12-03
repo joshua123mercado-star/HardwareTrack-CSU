@@ -62,7 +62,7 @@ export default function StaffManagementPage() {
   if (!isOwner) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-100 text-red-600">
           <ShieldAlert className="h-8 w-8" />
         </div>
         <h2 className="text-2xl font-black text-slate-900">
@@ -93,15 +93,23 @@ export default function StaffManagementPage() {
       return;
     }
 
-    if (users.some(u => u.email.toLowerCase() === newEmail.trim().toLowerCase())) {
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    const derivedUsername = normalizedEmail.split('@')[0];
+
+    if (users.some(u => u.email.toLowerCase() === normalizedEmail)) {
       setAddError('An account with this email address already exists.');
+      return;
+    }
+
+    if (users.some(u => u.username.toLowerCase() === derivedUsername)) {
+      setAddError(`An account with username "${derivedUsername}" already exists.`);
       return;
     }
 
     addStaff({
       name: newName.trim(),
-      username: newEmail.trim().split('@')[0],
-      email: newEmail.trim().toLowerCase(),
+      username: derivedUsername,
+      email: normalizedEmail,
       role: newRole,
       status: 'active',
     });
@@ -114,7 +122,7 @@ export default function StaffManagementPage() {
 
   // Handle Password Reset
   const handleOpenReset = (user: User) => {
-    const { tempPassword } = resetStaffPassword();
+    const { tempPassword } = resetStaffPassword(user.id);
     setResetModalUser(user);
     setGeneratedPassword(tempPassword);
     setHasCopied(false);
@@ -132,6 +140,7 @@ export default function StaffManagementPage() {
     const matchesSearch =
       searchQuery.trim() === '' ||
       u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesRole = roleFilter === 'all' || u.role === roleFilter;
     return matchesSearch && matchesRole;
@@ -147,7 +156,7 @@ export default function StaffManagementPage() {
               <Users className="h-6 w-6 text-blue-600" />
               Staff Account Management
             </h1>
-            <Badge className="bg-amber-500/20 text-amber-500 border-blue-200 text-[10px] uppercase font-bold">
+            <Badge className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] uppercase font-bold">
               Owner Privileges
             </Badge>
           </div>
@@ -215,12 +224,12 @@ export default function StaffManagementPage() {
                 const isCurrentSelf = u.id === currentUser?.id;
 
                 return (
-                  <TableRow key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40">
+                  <TableRow key={u.id} className="hover:bg-slate-50/80">
                     {/* User info */}
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-slate-200  flex items-center justify-center font-bold text-xs text-slate-700 ">
-                          {u.name.charAt(0)}
+                        <div className="h-9 w-9 rounded-full bg-slate-200 flex items-center justify-center font-bold text-xs text-slate-700">
+                          {u.name ? u.name.charAt(0).toUpperCase() : '?'}
                         </div>
                         <div>
                           <p className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
@@ -259,12 +268,12 @@ export default function StaffManagementPage() {
                     {/* Status */}
                     <TableCell>
                       {u.status === 'active' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                           Active
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700  ">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
                           <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
                           Inactive
                         </span>
@@ -284,7 +293,7 @@ export default function StaffManagementPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => handleOpenReset(u)}
-                          className="h-8 text-xs text-slate-600 hover:text-blue-600 hover:bg-amber-50 dark:hover:bg-zinc-800"
+                          className="h-8 text-xs text-slate-600 hover:text-blue-600 hover:bg-blue-50"
                           title="Generate Password Reset"
                         >
                           <KeyRound className="h-3.5 w-3.5 mr-1" />
@@ -299,8 +308,8 @@ export default function StaffManagementPage() {
                             onClick={() => toggleStaffStatus(u.id)}
                             className={`h-8 text-xs ${
                               u.status === 'active'
-                                ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40'
-                                : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                ? 'text-red-600 hover:bg-red-50'
+                                : 'text-emerald-600 hover:bg-emerald-50'
                             }`}
                           >
                             {u.status === 'active' ? (
@@ -402,7 +411,7 @@ export default function StaffManagementPage() {
       <Dialog open={!!resetModalUser} onOpenChange={open => !open && setResetModalUser(null)}>
         <DialogContent onClose={() => setResetModalUser(null)}>
           <DialogHeader>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-blue-600 dark:bg-amber-950 dark:text-amber-400 mb-2">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 mb-2">
               <KeyRound className="h-6 w-6" />
             </div>
             <DialogTitle className="text-center">Temporary Password Generated</DialogTitle>

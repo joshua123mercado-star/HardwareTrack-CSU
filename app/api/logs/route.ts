@@ -1,7 +1,7 @@
 /**
  * app/api/logs/route.ts
  * GET  → returns all activity logs
- * POST → appends a new log entry
+ * POST → appends a new log entry (or array of entries)
  */
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -10,7 +10,7 @@ import { StockActivityLog } from '@/lib/types';
 function toRow(l: StockActivityLog) {
   return {
     id: l.id,
-    timestamp: l.timestamp,
+    timestamp: l.timestamp || new Date().toISOString(),
     product_id: l.productId,
     product_name: l.productName,
     sku: l.sku,
@@ -59,8 +59,16 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body: StockActivityLog | StockActivityLog[] = await req.json();
-    const rows = Array.isArray(body) ? body.map(toRow) : [toRow(body)];
+    const body = (await req.json()) as StockActivityLog | StockActivityLog[];
+    const entries = Array.isArray(body) ? body : [body];
+    if (entries.length === 0) {
+      return NextResponse.json({ success: true });
+    }
+    if (entries.some(e => !e?.id || !e?.actionType)) {
+      return NextResponse.json({ error: 'Invalid activity log payload' }, { status: 400 });
+    }
+
+    const rows = entries.map(toRow);
     const admin = getSupabaseAdmin();
     const { error } = await admin.from('hw_activity_logs').insert(rows);
     if (error) throw error;
@@ -70,4 +78,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Failed to record log' }, { status: 500 });
   }
 }
-

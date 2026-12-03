@@ -18,7 +18,7 @@ function toRow(s: SaleTransaction) {
     payment_method: s.paymentMethod,
     amount_tendered: s.amountTendered ?? null,
     change: s.change ?? null,
-    timestamp: s.timestamp,
+    timestamp: s.timestamp || new Date().toISOString(),
     cashier_id: s.cashierId,
     cashier_name: s.cashierName,
   };
@@ -28,7 +28,7 @@ function fromRow(row: Record<string, unknown>): SaleTransaction {
   return {
     id: row.id as string,
     receiptNumber: row.receipt_number as string,
-    items: row.items as SaleTransaction['items'],
+    items: Array.isArray(row.items) ? (row.items as SaleTransaction['items']) : [],
     subtotal: Number(row.subtotal),
     tax: Number(row.tax),
     total: Number(row.total),
@@ -59,14 +59,25 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body: SaleTransaction = await req.json();
+    const body = (await req.json()) as Partial<SaleTransaction>;
+    if (!body.id || !body.receiptNumber || !Array.isArray(body.items) || body.items.length === 0 || !body.paymentMethod) {
+      return NextResponse.json({ error: 'Invalid sale transaction payload' }, { status: 400 });
+    }
+    if (typeof body.total !== 'number' || !Number.isFinite(body.total) || body.total < 0) {
+      return NextResponse.json({ error: 'Invalid sale total' }, { status: 400 });
+    }
+
     const admin = getSupabaseAdmin();
-    const { error } = await admin.from('hw_sales').insert(toRow(body));
-    if (error) throw error;
+    const { error } = await admin.from('hw_sales').insert(toRow(body as SaleTransaction));
+    if (error) {
+      if (error.code === '23505') {
+        return NextResponse.json({ error: 'Duplicate sale or receipt number', code: error.code }, { status: 409 });
+      }
+      throw error;
+    }
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('[POST /api/sales]', err);
     return NextResponse.json({ error: 'Failed to record sale' }, { status: 500 });
   }
 }
-

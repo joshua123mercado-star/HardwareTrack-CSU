@@ -11,6 +11,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    if (!id?.trim()) {
+      return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
+    }
     const admin = getSupabaseAdmin();
     const { error } = await admin.from('products').delete().eq('id', id);
     if (error) throw error;
@@ -20,4 +23,3 @@ export async function DELETE(
     return NextResponse.json({ error: 'Failed to delete product' }, { status: 500 });
   }
 }
-

@@ -10,13 +10,13 @@ import { User } from '@/lib/types';
 function toRow(u: User) {
   return {
     id: u.id,
-    name: u.name,
-    username: u.username,
-    email: u.email,
+    name: u.name.trim(),
+    username: u.username.trim(),
+    email: u.email.trim().toLowerCase(),
     password: u.password ?? null,
     role: u.role,
-    status: u.status,
-    created_at: u.createdAt,
+    status: u.status ?? 'active',
+    created_at: u.createdAt || new Date().toISOString(),
   };
 }
 
@@ -51,17 +51,28 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body: User = await req.json();
+    const body = (await req.json()) as Partial<User>;
+    if (!body.id || !body.name?.trim() || !body.username?.trim() || !body.email?.trim()) {
+      return NextResponse.json({ error: 'Missing required user fields (id, name, username, email)' }, { status: 400 });
+    }
+    if (body.role !== 'owner' && body.role !== 'staff') {
+      return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
+    }
+
     const admin = getSupabaseAdmin();
     const { error } = await admin
       .from('hw_users')
-      .upsert(toRow(body), { onConflict: 'id' });
+      .upsert(toRow(body as User), { onConflict: 'id' });
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === '23505') {
+        return NextResponse.json({ error: 'Username already exists', code: error.code }, { status: 409 });
+      }
+      throw error;
+    }
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('[POST /api/users]', err);
     return NextResponse.json({ error: 'Failed to save user' }, { status: 500 });
   }
 }
-

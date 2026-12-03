@@ -52,8 +52,10 @@ export function DialogContent({
 }) {
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className={cn(
-        'mx-auto w-full rounded-2xl bg-white p-6 shadow-xl border border-slate-200 transition-all',
+        'relative mx-auto w-full rounded-2xl bg-white p-6 shadow-xl border border-slate-200 transition-all',
         maxWidth,
         className
       )}
@@ -62,6 +64,7 @@ export function DialogContent({
       {children}
       {onClose && (
         <button
+          type="button"
           onClick={onClose}
           className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
         >
