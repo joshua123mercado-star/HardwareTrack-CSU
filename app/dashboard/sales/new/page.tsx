@@ -442,7 +442,7 @@ export default function RecordSalePOSPage() {
               {paymentMethod === 'Cash' && cart.length > 0 && (
                 <div className="p-3 bg-slate-50 /50 rounded-xl space-y-2 text-xs border border-slate-200 ">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-700 ">Amount Tendered ($):</span>
+                    <span className="font-semibold text-slate-700 ">Amount Tendered (₱):</span>
                     <Input
                       type="number"
                       step="0.01"
