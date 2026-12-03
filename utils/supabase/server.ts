@@ -1,10 +1,18 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) => {
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY environment variable.'
+    );
+  }
+
   return createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
@@ -16,7 +24,7 @@ export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) =
             cookieStore.set(name, value, options)
           );
         } catch {
-          // Called from a Server Component — safe to ignore if middleware
+          // Called from a Server Component — safe to ignore if proxy
           // is refreshing user sessions.
         }
       },

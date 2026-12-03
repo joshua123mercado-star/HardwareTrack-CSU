@@ -1,37 +1,21 @@
 /**
- * Supabase seed helper (optional utility — project uses local mock data).
- * Run manually if a Supabase backend is ever connected.
+ * Supabase seed helper (optional utility).
+ * Run manually if seeding products into Supabase via a server-side client.
  *
- * Usage: import { seedProducts } from '@/lib/db/seed';
+ * Usage: import { seedProducts } from '@/src/lib/db/seed';
  *        await seedProducts(supabaseClient);
  */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function seedProducts(supabaseClient?: Record<string, any>) {
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { INITIAL_PRODUCTS } from '../../../lib/mock-products';
+
+export async function seedProducts(supabaseClient?: SupabaseClient) {
   if (!supabaseClient) {
     console.log(
       'No Supabase client provided. Using local mock data store (lib/mock-products.ts).'
     );
     return [];
   }
-
-  // Dynamically import products to avoid cross-boundary TS path issues
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { INITIAL_PRODUCTS } = require('../../../lib/mock-products') as {
-    INITIAL_PRODUCTS: Array<{
-      id: string;
-      sku: string;
-      name: string;
-      category: string;
-      description: string;
-      unitPrice: number;
-      costPrice: number;
-      stock: number;
-      minStockLevel: number;
-      location: string;
-      updatedAt: string;
-    }>;
-  };
 
   const { data, error } = await supabaseClient
     .from('products')
@@ -46,7 +30,7 @@ export async function seedProducts(supabaseClient?: Record<string, any>) {
         cost_price: p.costPrice,
         stock: p.stock,
         min_stock_level: p.minStockLevel,
-        location: p.location,
+        location: p.location ?? null,
         updated_at: p.updatedAt,
       })),
       { onConflict: 'sku' }

@@ -12,18 +12,36 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
+    if (!id?.trim()) {
+      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    }
+
     const body: Partial<User> = await req.json();
-    const admin = getSupabaseAdmin();
 
     // Map camelCase → snake_case selectively
     const patch: Record<string, unknown> = {};
-    if (body.name !== undefined)     patch.name = body.name;
-    if (body.email !== undefined)    patch.email = body.email;
-    if (body.username !== undefined) patch.username = body.username;
+    if (body.name !== undefined)     patch.name = body.name.trim();
+    if (body.email !== undefined)    patch.email = body.email.trim().toLowerCase();
+    if (body.username !== undefined) patch.username = body.username.trim();
     if (body.password !== undefined) patch.password = body.password;
-    if (body.role !== undefined)     patch.role = body.role;
-    if (body.status !== undefined)   patch.status = body.status;
+    if (body.role !== undefined) {
+      if (body.role !== 'owner' && body.role !== 'staff') {
+        return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
+      }
+      patch.role = body.role;
+    }
+    if (body.status !== undefined) {
+      if (body.status !== 'active' && body.status !== 'inactive') {
+        return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+      }
+      patch.status = body.status;
+    }
 
+    if (Object.keys(patch).length === 0) {
+      return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
+    }
+
+    const admin = getSupabaseAdmin();
     const { error } = await admin.from('hw_users').update(patch).eq('id', id);
     if (error) throw error;
     return NextResponse.json({ success: true });
@@ -32,4 +50,3 @@ export async function PATCH(
     return NextResponse.json({ error: 'Failed to update user' }, { status: 500 });
   }
 }
-

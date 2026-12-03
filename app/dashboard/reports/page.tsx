@@ -46,9 +46,15 @@ function ReportsContent() {
   const isOwner = currentUser?.role === 'owner';
 
   const tabParam = searchParams.get('tab');
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
   const [activeTab, setActiveTab] = useState<'sales' | 'logs'>(
     tabParam === 'logs' ? 'logs' : 'sales'
   );
+
+  if (tabParam !== prevTabParam) {
+    setPrevTabParam(tabParam);
+    setActiveTab(tabParam === 'logs' ? 'logs' : 'sales');
+  }
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [selectedReceipt, setSelectedReceipt] = useState<SaleTransaction | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -72,7 +78,7 @@ function ReportsContent() {
   if (!isOwner) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-100 text-red-600">
           <ShieldAlert className="h-8 w-8" />
         </div>
         <h2 className="text-2xl font-black text-slate-900">
@@ -104,29 +110,48 @@ function ReportsContent() {
 
   // CSV Export Generator
   const handleDownloadCSV = () => {
-    let csvContent = 'data:text/csv;charset=utf-8,';
+    const csvEscape = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+    const rows: string[] = [];
     if (activeTab === 'sales') {
-      csvContent += 'Receipt Number,Date,Cashier,Items Count,Subtotal,Tax,Total,Payment Method\n';
+      rows.push('Receipt Number,Date,Cashier,Items Count,Subtotal,Tax,Total,Payment Method');
       filteredSales.forEach(s => {
-        csvContent += `"${s.receiptNumber}","${s.timestamp}","${s.cashierName}",${s.items.length},${s.subtotal},${s.tax},${s.total},"${s.paymentMethod}"\n`;
+        rows.push([
+          csvEscape(s.receiptNumber),
+          csvEscape(s.timestamp),
+          csvEscape(s.cashierName),
+          s.items.length,
+          s.subtotal,
+          s.tax,
+          s.total,
+          csvEscape(s.paymentMethod),
+        ].join(','));
       });
     } else {
-      csvContent += 'Timestamp,User,Action,Product,SKU,Quantity Change,Previous Stock,New Stock,Reason\n';
+      rows.push('Timestamp,User,Action,Product,SKU,Quantity Change,Previous Stock,New Stock,Reason');
       activityLogs.forEach(l => {
-        csvContent += `"${l.timestamp}","${l.userName}","${l.actionType}","${l.productName}","${l.sku}",${l.quantityChange},${l.previousStock},${l.newStock},"${l.reason || ''}"\n`;
+        rows.push([
+          csvEscape(l.timestamp),
+          csvEscape(l.userName),
+          csvEscape(l.actionType),
+          csvEscape(l.productName),
+          csvEscape(l.sku),
+          l.quantityChange,
+          l.previousStock,
+          l.newStock,
+          csvEscape(l.reason || ''),
+        ].join(','));
       });
     }
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `HardwareTrack_${activeTab}_report_${new Date().toISOString().split('T')[0]}.csv`
-    );
+    link.href = url;
+    link.download = `HardwareTrack_${activeTab}_report_${new Date().toISOString().split('T')[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -139,7 +164,7 @@ function ReportsContent() {
               <BarChart3 className="h-6 w-6 text-blue-600" />
               Executive Sales Reports & Audit Logs
             </h1>
-            <Badge className="bg-amber-500/20 text-amber-500 border-blue-200 text-[10px] uppercase font-bold">
+            <Badge className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] uppercase font-bold">
               Owner Analytics
             </Badge>
           </div>
@@ -175,22 +200,24 @@ function ReportsContent() {
       <div className="flex items-center justify-between border-b border-slate-200 ">
         <div className="flex items-center gap-4">
           <button
+            type="button"
             onClick={() => setActiveTab('sales')}
             className={`pb-3 text-sm font-bold transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
               activeTab === 'sales'
-                ? 'border-amber-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-zinc-200'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             <BarChart3 className="h-4 w-4" />
             Sales Performance ({sales.length})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('logs')}
             className={`pb-3 text-sm font-bold transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
               activeTab === 'logs'
-                ? 'border-amber-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-zinc-200'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             <History className="h-4 w-4" />
@@ -246,7 +273,7 @@ function ReportsContent() {
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">Completed checkout receipts</p>
                 </div>
-                <div className="h-12 w-12 rounded-xl bg-amber-50 dark:bg-amber-950 flex items-center justify-center text-blue-600">
+                <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
                   <Receipt className="h-6 w-6" />
                 </div>
               </CardContent>
@@ -276,7 +303,7 @@ function ReportsContent() {
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">Revenue per checkout</p>
                 </div>
-                <div className="h-12 w-12 rounded-xl bg-amber-50 dark:bg-amber-950 flex items-center justify-center text-blue-600">
+                <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
                   <TrendingUp className="h-6 w-6" />
                 </div>
               </CardContent>
@@ -307,21 +334,21 @@ function ReportsContent() {
                     </TableRow>
                   ) : (
                     filteredSales.map(sale => (
-                      <TableRow key={sale.id} className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40">
+                      <TableRow key={sale.id} className="hover:bg-slate-50/80">
                         <TableCell className="font-mono text-xs font-bold text-slate-900">
                           {sale.receiptNumber}
                         </TableCell>
                         <TableCell className="text-xs text-slate-500">
                           {formatDate(sale.timestamp)}
                         </TableCell>
-                        <TableCell className="text-xs font-semibold text-slate-700 ">
+                        <TableCell className="text-xs font-semibold text-slate-700">
                           {sale.cashierName}
                         </TableCell>
-                        <TableCell className="text-xs text-slate-600 ">
+                        <TableCell className="text-xs text-slate-600">
                           {sale.items.length} item(s)
                         </TableCell>
                         <TableCell>
-                          <span className="text-[11px] font-semibold bg-slate-100  px-2 py-0.5 rounded text-slate-700 ">
+                          <span className="text-[11px] font-semibold bg-slate-100 px-2 py-0.5 rounded text-slate-700">
                             {sale.paymentMethod}
                           </span>
                         </TableCell>
@@ -333,7 +360,7 @@ function ReportsContent() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setSelectedReceipt(sale)}
-                            className="h-8 text-xs text-blue-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-zinc-800"
+                            className="h-8 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                           >
                             <Eye className="h-3.5 w-3.5 mr-1" />
                             View Receipt
@@ -380,7 +407,7 @@ function ReportsContent() {
                   const isNegative = log.quantityChange < 0;
 
                   return (
-                    <TableRow key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40">
+                    <TableRow key={log.id} className="hover:bg-slate-50/80">
                       <TableCell className="text-xs text-slate-500 whitespace-nowrap">
                         {formatDate(log.timestamp)}
                       </TableCell>
@@ -453,8 +480,8 @@ function ReportsContent() {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 bg-slate-50 /80 rounded-xl border border-dashed border-slate-300  font-mono text-xs space-y-3">
-                <div className="space-y-1.5 border-b border-slate-200  pb-2">
+              <div className="p-4 bg-slate-50/80 rounded-xl border border-dashed border-slate-300 font-mono text-xs space-y-3">
+                <div className="space-y-1.5 border-b border-slate-200 pb-2">
                   {selectedReceipt.items.map((item, idx) => (
                     <div key={idx} className="flex justify-between">
                       <span className="truncate pr-2">
@@ -474,7 +501,7 @@ function ReportsContent() {
                     <span>Tax (8%):</span>
                     <span>{formatCurrency(selectedReceipt.tax)}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-sm text-slate-900 dark:text-white pt-1">
+                  <div className="flex justify-between font-bold text-sm text-slate-900 pt-1">
                     <span>Total:</span>
                     <span>{formatCurrency(selectedReceipt.total)}</span>
                   </div>
@@ -509,10 +536,10 @@ function ReportsContent() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-6 bg-white  border border-slate-200  rounded-xl space-y-4 text-xs font-sans">
+          <div className="p-6 bg-white border border-slate-200 rounded-xl space-y-4 text-xs font-sans">
             <div className="flex justify-between border-b pb-4">
               <div>
-                <h3 className="font-black text-base text-slate-900 dark:text-white">HARDWARETRACK MANAGEMENT REPORT</h3>
+                <h3 className="font-black text-base text-slate-900">HARDWARETRACK MANAGEMENT REPORT</h3>
                 <p className="text-slate-500">Period: {dateFilter.toUpperCase()} • Generated by {currentUser?.name}</p>
               </div>
               <div className="text-right">
@@ -521,7 +548,7 @@ function ReportsContent() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 text-center py-2 bg-slate-50 /50 rounded-lg">
+            <div className="grid grid-cols-3 gap-3 text-center py-2 bg-slate-50 rounded-lg">
               <div>
                 <p className="text-slate-500">Total Orders</p>
                 <p className="font-bold text-sm text-slate-900">{totalOrders}</p>

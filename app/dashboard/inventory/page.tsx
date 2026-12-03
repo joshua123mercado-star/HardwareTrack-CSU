@@ -55,9 +55,15 @@ function InventoryContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const filterParam = searchParams.get('filter');
+  const [prevFilterParam, setPrevFilterParam] = useState(filterParam);
   const [statusFilter, setStatusFilter] = useState<'All' | 'IN STOCK' | 'LOW STOCK' | 'OUT OF STOCK'>(
     filterParam === 'low' ? 'LOW STOCK' : 'All'
   );
+
+  if (filterParam !== prevFilterParam) {
+    setPrevFilterParam(filterParam);
+    setStatusFilter(filterParam === 'low' ? 'LOW STOCK' : 'All');
+  }
 
   // Modal Dialog states
   const [isAddEditDialogOpen, setIsAddEditDialogOpen] = useState(false);
@@ -67,6 +73,7 @@ function InventoryContent() {
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [adjustNewStock, setAdjustNewStock] = useState<string>('0');
   const [adjustReason, setAdjustReason] = useState<string>('');
+  const [adjustError, setAdjustError] = useState<string | null>(null);
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
@@ -147,9 +154,19 @@ function InventoryContent() {
       return;
     }
 
+    const trimmedSku = formSku.trim() || `HW-${Math.floor(1000 + Math.random() * 9000)}`;
+    if (
+      products.some(
+        p => p.id !== editingProduct?.id && p.sku.toLowerCase() === trimmedSku.toLowerCase()
+      )
+    ) {
+      setFormError(`SKU "${trimmedSku}" already exists on another product.`);
+      return;
+    }
+
     if (editingProduct) {
       updateProduct(editingProduct.id, {
-        sku: formSku.trim(),
+        sku: trimmedSku,
         name: formName.trim(),
         category: formCategory,
         description: formDescription.trim(),
@@ -161,7 +178,7 @@ function InventoryContent() {
       });
     } else {
       addProduct({
-        sku: formSku.trim() || `HW-${Math.floor(1000 + Math.random() * 9000)}`,
+        sku: trimmedSku,
         name: formName.trim(),
         category: formCategory,
         description: formDescription.trim(),
@@ -181,14 +198,19 @@ function InventoryContent() {
     setAdjustingProduct(product);
     setAdjustNewStock(String(product.stock));
     setAdjustReason('Physical inventory recount');
+    setAdjustError(null);
     setIsAdjustStockDialogOpen(true);
   };
 
   const handleSaveAdjust = (e: React.FormEvent) => {
     e.preventDefault();
+    setAdjustError(null);
     if (!adjustingProduct) return;
     const newStockNum = parseInt(adjustNewStock, 10);
-    if (isNaN(newStockNum) || newStockNum < 0) return;
+    if (isNaN(newStockNum) || newStockNum < 0) {
+      setAdjustError('Stock count must be a non-negative integer (>= 0).');
+      return;
+    }
 
     adjustStock(adjustingProduct.id, newStockNum, adjustReason);
     setIsAdjustStockDialogOpen(false);
@@ -623,8 +645,14 @@ function InventoryContent() {
 
           {adjustingProduct && (
             <form onSubmit={handleSaveAdjust} className="space-y-4">
+              {adjustError && (
+                <Alert variant="destructive">
+                  <AlertTitle>Validation Error</AlertTitle>
+                  <AlertDescription>{adjustError}</AlertDescription>
+                </Alert>
+              )}
               <div className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs">
-                <p className="font-bold text-zinc-900 dark:text-zinc-100">{adjustingProduct.name}</p>
+                <p className="font-bold text-slate-900">{adjustingProduct.name}</p>
                 <p className="text-slate-400 font-mono">SKU: {adjustingProduct.sku}</p>
                 <p className="text-slate-700">
                   Current Recorded Stock: <strong className="text-blue-600">{adjustingProduct.stock} units</strong>
@@ -689,13 +717,13 @@ function InventoryContent() {
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent onClose={() => setIsDeleteDialogOpen(false)}>
           <DialogHeader>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400 mb-2">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-600 mb-2">
               <ShieldAlert className="h-6 w-6" />
             </div>
             <DialogTitle className="text-center">Confirm Product Deletion</DialogTitle>
             <DialogDescription className="text-center">
               Are you sure you want to permanently delete{' '}
-              <strong className="text-zinc-900 dark:text-zinc-100">&quot;{deletingProduct?.name}&quot;</strong>?
+              <strong className="text-slate-900">&quot;{deletingProduct?.name}&quot;</strong>?
               This action is logged in the owner audit trail and cannot be undone.
             </DialogDescription>
           </DialogHeader>

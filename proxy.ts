@@ -5,7 +5,7 @@ import { createClient } from '@/utils/supabase/middleware';
  * proxy.ts — Next.js 16 Proxy (formerly "middleware")
  * Runs before every matched request to keep Supabase sessions refreshed.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   return createClient(request);
 }
 

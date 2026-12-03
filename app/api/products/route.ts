@@ -10,16 +10,16 @@ import { Product } from '@/lib/types';
 function toRow(p: Product) {
   return {
     id: p.id,
-    sku: p.sku,
-    name: p.name,
+    sku: p.sku.trim(),
+    name: p.name.trim(),
     category: p.category,
-    description: p.description,
+    description: p.description ?? '',
     unit_price: p.unitPrice,
     cost_price: p.costPrice,
     stock: p.stock,
     min_stock_level: p.minStockLevel,
     location: p.location ?? null,
-    updated_at: p.updatedAt,
+    updated_at: p.updatedAt || new Date().toISOString(),
   };
 }
 
@@ -59,14 +59,35 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body: Product = await req.json();
+    const body = (await req.json()) as Partial<Product>;
+    if (!body.id || !body.sku?.trim() || !body.name?.trim() || !body.category) {
+      return NextResponse.json({ error: 'Missing required product fields (id, sku, name, category)' }, { status: 400 });
+    }
+    if (typeof body.unitPrice !== 'number' || !Number.isFinite(body.unitPrice) || body.unitPrice <= 0) {
+      return NextResponse.json({ error: 'unitPrice must be a positive number' }, { status: 400 });
+    }
+    if (typeof body.costPrice !== 'number' || !Number.isFinite(body.costPrice) || body.costPrice < 0) {
+      return NextResponse.json({ error: 'costPrice must be a non-negative number' }, { status: 400 });
+    }
+    if (typeof body.stock !== 'number' || !Number.isFinite(body.stock) || body.stock < 0) {
+      return NextResponse.json({ error: 'stock must be a non-negative number' }, { status: 400 });
+    }
+    if (typeof body.minStockLevel !== 'number' || !Number.isFinite(body.minStockLevel) || body.minStockLevel < 0) {
+      return NextResponse.json({ error: 'minStockLevel must be a non-negative number' }, { status: 400 });
+    }
+
     const admin = getSupabaseAdmin();
-    const row = toRow(body);
+    const row = toRow(body as Product);
     const { error } = await admin
       .from('products')
       .upsert(row, { onConflict: 'id' });
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === '23505') {
+        return NextResponse.json({ error: 'A product with this SKU already exists.', code: error.code }, { status: 409 });
+      }
+      throw error;
+    }
     return NextResponse.json({ success: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -75,4 +96,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: message, code }, { status: 500 });
   }
 }
-

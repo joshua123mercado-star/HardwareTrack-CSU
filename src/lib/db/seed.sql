@@ -1,7 +1,7 @@
 -- Migration / Seed Script for HardWareTrack Products
 -- Populates the 15 initial hardware items across Electrical, Plumbing, Tools, Fasteners & Hardware, and Safety & Security categories.
 
-INSERT INTO products (id, sku, name, category, description, unit_price, cost_price, stock, min_stock_level, location, updated_at)
+INSERT INTO public.products (id, sku, name, category, description, unit_price, cost_price, stock, min_stock_level, location, updated_at)
 VALUES
   -- ELECTRICAL
   ('prod-001', 'ELEC-WIR-35MM', 'THHN Building Wire 3.5mm² (150m Roll)', 'Electrical', 'Flame-retardant, high-heat resistant copper wire designed for residential and commercial conduit wiring.', 2884.95, 2019.47, 15, 5, 'Aisle 2 - Shelf A', NOW()),

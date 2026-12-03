@@ -1,16 +1,26 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Product, User, UserRole, SaleTransaction, StockActivityLog, CartItem } from './types';
 import { INITIAL_USERS, INITIAL_PRODUCTS, INITIAL_SALES, INITIAL_ACTIVITY_LOGS } from './mock-data';
 
-// ─── API helpers ──────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function generateId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T | null> {
   try {
     const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
       ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers,
+      },
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
@@ -63,7 +73,7 @@ interface HardwareStoreContextType {
   // Staff (Owner only)
   addStaff: (user: Omit<User, 'id' | 'createdAt'>) => void;
   toggleStaffStatus: (id: string) => void;
-  resetStaffPassword: () => { tempPassword: string };
+  resetStaffPassword: (userId: string) => { tempPassword: string };
 
   // State reset
   resetToMockData: () => void;
@@ -89,14 +99,17 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [products,    setProducts]    = useState<Product[]>(INITIAL_PRODUCTS);
   const [sales,       setSales]       = useState<SaleTransaction[]>(INITIAL_SALES);
   const [activityLogs,setActivityLogs]= useState<StockActivityLog[]>(INITIAL_ACTIVITY_LOGS);
-  const [cart,        setCart]        = useState<CartItem[]>([]);
+  const [rawCart,     setRawCart]     = useState<CartItem[]>([]);
   const [isLoading,   setIsLoading]   = useState(true);
-  const isLoadedRef = React.useRef(false);
+  const isLoadedRef = useRef(false);
 
   // ── Load: localStorage → then sync from Supabase ─────────────────────────
   useEffect(() => {
-    const timer = setTimeout(async () => {
-      // 1. Restore session from localStorage immediately (fast)
+    let cancelled = false;
+
+    const init = async () => {
+      // 1. Restore session & cached data from localStorage immediately
+      let restoredUser: User | null = null;
       try {
         const storedUser     = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
         const storedUsers    = localStorage.getItem(STORAGE_KEYS.USERS);
@@ -104,7 +117,10 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
         const storedSales    = localStorage.getItem(STORAGE_KEYS.SALES);
         const storedLogs     = localStorage.getItem(STORAGE_KEYS.LOGS);
 
-        if (storedUser)     setCurrentUser(JSON.parse(storedUser));
+        if (storedUser) {
+          restoredUser = JSON.parse(storedUser) as User;
+          setCurrentUser(restoredUser);
+        }
         if (storedUsers) {
           const parsed: Partial<User>[] = JSON.parse(storedUsers);
           setUsers(parsed.map(u => ({
@@ -128,22 +144,35 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
         apiFetch<StockActivityLog[]>('/api/logs'),
       ]);
 
+      if (cancelled) return;
+
       if (dbProducts && dbProducts.length > 0) setProducts(dbProducts);
-      if (dbUsers    && dbUsers.length > 0) {
-        // Ensure username + password are always populated (guard against NULL values from DB)
-        setUsers(dbUsers.map(u => ({
+      if (dbUsers && dbUsers.length > 0) {
+        const normalizedUsers = dbUsers.map(u => ({
           ...u,
-          username: u.username || u.email?.split('@')[0] || u.name.toLowerCase().split(' ')[0],
+          username: u.username || u.email?.split('@')[0] || u.name.toLowerCase().split(' ')[0] || 'user',
           password: u.password || 'password123',
-        })));
+        }));
+        setUsers(normalizedUsers);
+
+        if (restoredUser) {
+          const freshUser = normalizedUsers.find(u => u.id === restoredUser?.id);
+          if (freshUser) {
+            setCurrentUser(freshUser.status === 'active' ? freshUser : null);
+          }
+        }
       }
-      if (dbSales)                             setSales(dbSales);
-      if (dbLogs)                              setActivityLogs(dbLogs);
+      if (dbSales) setSales(dbSales);
+      if (dbLogs)  setActivityLogs(dbLogs);
 
       isLoadedRef.current = true;
       setIsLoading(false);
-    }, 0);
-    return () => clearTimeout(timer);
+    };
+
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // ── Persist to localStorage whenever state changes ────────────────────────
@@ -164,9 +193,19 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [currentUser, users, products, sales, activityLogs]);
 
+  // ── Keep cart items synchronized with latest product catalog ──────────────
+  const cart = useMemo(() => {
+    return rawCart
+      .map(item => {
+        const latest = products.find(p => p.id === item.product.id);
+        return latest ? { product: latest, quantity: item.quantity } : null;
+      })
+      .filter((item): item is CartItem => item !== null);
+  }, [rawCart, products]);
+
   // ── Auth ──────────────────────────────────────────────────────────────────
 
-  const login = (identifier: string, password?: string, role?: UserRole) => {
+  const login = useCallback((identifier: string, password?: string, role?: UserRole) => {
     const trimmed = identifier.trim().toLowerCase();
     const matchedUser = users.find(u => {
       const username = u.username || u.email?.split('@')[0] || '';
@@ -182,7 +221,9 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     if (password !== undefined) {
       const trimmedPw  = password.trim();
       const expectedPw = matchedUser.password || 'password123';
-      if (trimmedPw !== expectedPw && trimmedPw !== 'admin123' && trimmedPw !== 'staff123') {
+      const isLegacySeedDemoPw =
+        (expectedPw === 'owner123' || expectedPw === 'staff123') && trimmedPw === 'password123';
+      if (trimmedPw !== expectedPw && !isLegacySeedDemoPw) {
         return { success: false, message: 'Invalid username or password. Please try again.' };
       }
     }
@@ -191,9 +232,9 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     setCurrentUser(matchedUser);
     return { success: true };
-  };
+  }, [users]);
 
-  const switchRole = (role: UserRole) => {
+  const switchRole = useCallback((role: UserRole) => {
     const target = users.find(u => u.role === role && u.status === 'active');
     if (target) {
       setCurrentUser(target);
@@ -208,61 +249,71 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
         createdAt: new Date().toISOString(),
       });
     }
-  };
+  }, [users]);
 
-  const logout = () => setCurrentUser(null);
+  const logout = useCallback(() => setCurrentUser(null), []);
 
   // ── Products ──────────────────────────────────────────────────────────────
 
   const addProduct = useCallback((productData: Omit<Product, 'id' | 'updatedAt'>) => {
-    const newId   = `prod-${Date.now()}`;
+    const newId     = generateId('prod');
     const timestamp = new Date().toISOString();
     const newProd: Product = { ...productData, id: newId, updatedAt: timestamp };
 
     setProducts(prev => [newProd, ...prev]);
 
     const newLog: StockActivityLog = {
-      id: `act-${Date.now()}`, timestamp,
-      productId: newId, productName: newProd.name, sku: newProd.sku,
+      id: generateId('act'),
+      timestamp,
+      productId: newId,
+      productName: newProd.name,
+      sku: newProd.sku,
       actionType: 'Product Created',
-      quantityChange: newProd.stock, previousStock: 0, newStock: newProd.stock,
+      quantityChange: newProd.stock,
+      previousStock: 0,
+      newStock: newProd.stock,
       reason: 'Initial stock on product creation',
-      userId: currentUser?.id || 'sys', userName: currentUser?.name || 'System',
+      userId: currentUser?.id || 'sys',
+      userName: currentUser?.name || 'System',
     };
     setActivityLogs(prev => [newLog, ...prev]);
 
     // Persist to Supabase
-    apiFetch('/api/products', { method: 'POST', body: JSON.stringify(newProd) });
-    apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(newLog) });
+    void apiFetch('/api/products', { method: 'POST', body: JSON.stringify(newProd) });
+    void apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(newLog) });
   }, [currentUser]);
 
   const updateProduct = useCallback((id: string, updates: Partial<Product>) => {
-    setProducts(prev => {
-      const existing = prev.find(p => p.id === id);
-      if (!existing) return prev;
+    const existing = products.find(p => p.id === id);
+    if (!existing) return;
 
-      const timestamp = new Date().toISOString();
-      const updated   = { ...existing, ...updates, updatedAt: timestamp };
+    const timestamp = new Date().toISOString();
+    const updated: Product = { ...existing, ...updates, id: existing.id, updatedAt: timestamp };
 
-      const log: StockActivityLog = {
-        id: `act-${Date.now()}`, timestamp,
-        productId: existing.id, productName: updated.name, sku: updated.sku,
-        actionType: updates.stock !== undefined && updates.stock !== existing.stock
+    setProducts(prev => prev.map(p => (p.id === id ? updated : p)));
+
+    const log: StockActivityLog = {
+      id: generateId('act'),
+      timestamp,
+      productId: existing.id,
+      productName: updated.name,
+      sku: updated.sku,
+      actionType:
+        updates.stock !== undefined && updates.stock !== existing.stock
           ? 'Manual Adjustment'
           : 'Product Updated',
-        quantityChange: updates.stock !== undefined ? updates.stock - existing.stock : 0,
-        previousStock: existing.stock, newStock: updated.stock,
-        reason: 'Product updated via edit modal',
-        userId: currentUser?.id || 'sys', userName: currentUser?.name || 'System',
-      };
-      setActivityLogs(a => [log, ...a]);
+      quantityChange: updates.stock !== undefined ? updates.stock - existing.stock : 0,
+      previousStock: existing.stock,
+      newStock: updated.stock,
+      reason: 'Product updated via edit modal',
+      userId: currentUser?.id || 'sys',
+      userName: currentUser?.name || 'System',
+    };
+    setActivityLogs(prev => [log, ...prev]);
 
-      apiFetch('/api/products', { method: 'POST', body: JSON.stringify(updated) });
-      apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(log) });
-
-      return prev.map(p => (p.id === id ? updated : p));
-    });
-  }, [currentUser]);
+    void apiFetch('/api/products', { method: 'POST', body: JSON.stringify(updated) });
+    void apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(log) });
+  }, [currentUser, products]);
 
   const deleteProduct = useCallback((id: string): { success: boolean; message?: string } => {
     if (currentUser?.role !== 'owner') {
@@ -271,21 +322,27 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     const prod = products.find(p => p.id === id);
     if (!prod) return { success: false, message: 'Product not found.' };
 
-    setProducts(prev  => prev.filter(p => p.id !== id));
-    setCart(prev      => prev.filter(item => item.product.id !== id));
+    setProducts(prev => prev.filter(p => p.id !== id));
+    setRawCart(prev  => prev.filter(item => item.product.id !== id));
 
     const log: StockActivityLog = {
-      id: `act-${Date.now()}`, timestamp: new Date().toISOString(),
-      productId: prod.id, productName: prod.name, sku: prod.sku,
+      id: generateId('act'),
+      timestamp: new Date().toISOString(),
+      productId: prod.id,
+      productName: prod.name,
+      sku: prod.sku,
       actionType: 'Product Deleted',
-      quantityChange: -prod.stock, previousStock: prod.stock, newStock: 0,
+      quantityChange: -prod.stock,
+      previousStock: prod.stock,
+      newStock: 0,
       reason: 'Product removed from system by owner',
-      userId: currentUser.id, userName: currentUser.name,
+      userId: currentUser.id,
+      userName: currentUser.name,
     };
     setActivityLogs(prev => [log, ...prev]);
 
-    apiFetch(`/api/products/${id}`, { method: 'DELETE' });
-    apiFetch('/api/logs',           { method: 'POST', body: JSON.stringify(log) });
+    void apiFetch(`/api/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    void apiFetch('/api/logs', { method: 'POST', body: JSON.stringify(log) });
 
     return { success: true };
   }, [currentUser, products]);
@@ -294,82 +351,108 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     const prod = products.find(p => p.id === productId);
     if (!prod) return;
 
-    const diff      = newStock - prod.stock;
-    const timestamp = new Date().toISOString();
-    const updated   = { ...prod, stock: newStock, updatedAt: timestamp };
+    const sanitizedStock = Math.max(0, Math.floor(newStock));
+    const diff           = sanitizedStock - prod.stock;
+    const timestamp      = new Date().toISOString();
+    const updated        = { ...prod, stock: sanitizedStock, updatedAt: timestamp };
 
     setProducts(prev => prev.map(p => (p.id === productId ? updated : p)));
 
     const log: StockActivityLog = {
-      id: `act-${Date.now()}`, timestamp,
-      productId: prod.id, productName: prod.name, sku: prod.sku,
+      id: generateId('act'),
+      timestamp,
+      productId: prod.id,
+      productName: prod.name,
+      sku: prod.sku,
       actionType: diff > 0 ? 'Restock' : 'Manual Adjustment',
-      quantityChange: diff, previousStock: prod.stock, newStock,
+      quantityChange: diff,
+      previousStock: prod.stock,
+      newStock: sanitizedStock,
       reason: reason || 'Manual stock level adjustment',
-      userId: currentUser?.id || 'sys', userName: currentUser?.name || 'Staff Member',
+      userId: currentUser?.id || 'sys',
+      userName: currentUser?.name || 'Staff Member',
     };
     setActivityLogs(prev => [log, ...prev]);
 
-    apiFetch('/api/products', { method: 'POST', body: JSON.stringify(updated) });
-    apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(log) });
-  }, [products, currentUser]);
+    void apiFetch('/api/products', { method: 'POST', body: JSON.stringify(updated) });
+    void apiFetch('/api/logs',     { method: 'POST', body: JSON.stringify(log) });
+  }, [currentUser, products]);
 
   // ── Cart & POS ────────────────────────────────────────────────────────────
 
-  const cartSubtotal  = cart.reduce((sum, item) => sum + item.product.unitPrice * item.quantity, 0);
-  const cartTax       = Number((cartSubtotal * 0.08).toFixed(2));
-  const cartTotal     = Number((cartSubtotal + cartTax).toFixed(2));
-  const cartItemsCount= cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartSubtotal   = Number(cart.reduce((sum, item) => sum + item.product.unitPrice * item.quantity, 0).toFixed(2));
+  const cartTax        = Number((cartSubtotal * 0.08).toFixed(2));
+  const cartTotal      = Number((cartSubtotal + cartTax).toFixed(2));
+  const cartItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const addToCart = (productId: string, quantity = 1) => {
+  const removeFromCart = useCallback((productId: string) => {
+    setRawCart(prev => prev.filter(item => item.product.id !== productId));
+  }, []);
+
+  const clearCart = useCallback(() => setRawCart([]), []);
+
+  const addToCart = useCallback((productId: string, quantity = 1) => {
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { success: false, message: 'Quantity must be at least 1.' };
+    }
     const product = products.find(p => p.id === productId);
     if (!product) return { success: false, message: 'Product not found' };
 
-    const existing    = cart.find(item => item.product.id === productId);
-    const currentQty  = existing ? existing.quantity : 0;
-    const totalQty    = currentQty + quantity;
+    const existing   = rawCart.find(item => item.product.id === productId);
+    const currentQty = existing ? existing.quantity : 0;
+    const totalQty   = currentQty + quantity;
 
     if (totalQty > product.stock) {
       return { success: false, message: `Insufficient stock! Requested ${totalQty}, but only ${product.stock} available.` };
     }
 
     if (existing) {
-      setCart(prev => prev.map(item => item.product.id === productId ? { ...item, quantity: totalQty } : item));
+      setRawCart(prev => prev.map(item => item.product.id === productId ? { product, quantity: totalQty } : item));
     } else {
-      setCart(prev => [...prev, { product, quantity }]);
+      setRawCart(prev => [...prev, { product, quantity }]);
     }
     return { success: true };
-  };
+  }, [products, rawCart]);
 
-  const updateCartQuantity = (productId: string, quantity: number) => {
-    if (quantity <= 0) { removeFromCart(productId); return { success: true }; }
+  const updateCartQuantity = useCallback((productId: string, quantity: number) => {
+    if (quantity <= 0) {
+      removeFromCart(productId);
+      return { success: true };
+    }
     const product = products.find(p => p.id === productId);
     if (!product) return { success: false, message: 'Product not found' };
-    if (quantity > product.stock) return { success: false, message: `Insufficient stock! Only ${product.stock} available.` };
-    setCart(prev => prev.map(item => item.product.id === productId ? { ...item, quantity } : item));
+    if (quantity > product.stock) {
+      return { success: false, message: `Insufficient stock! Only ${product.stock} available.` };
+    }
+    setRawCart(prev => prev.map(item => item.product.id === productId ? { product, quantity } : item));
     return { success: true };
-  };
+  }, [products, removeFromCart]);
 
-  const removeFromCart = (productId: string) =>
-    setCart(prev => prev.filter(item => item.product.id !== productId));
-
-  const clearCart = () => setCart([]);
-
-  const processSale = (paymentMethod: 'Cash' | 'Card' | 'Digital Transfer', amountTendered?: number) => {
-    if (cart.length === 0) return { success: false, error: 'Cannot process sale with an empty cart.' };
+  const processSale = useCallback((
+    paymentMethod: 'Cash' | 'Card' | 'Digital Transfer',
+    amountTendered?: number
+  ) => {
+    if (cart.length === 0) {
+      return { success: false, error: 'Cannot process sale with an empty cart.' };
+    }
 
     for (const item of cart) {
       const prod = products.find(p => p.id === item.product.id);
       if (!prod || prod.stock < item.quantity) {
-        return { success: false, error: `Insufficient stock for "${item.product.name}". Available: ${prod ? prod.stock : 0}` };
+        return {
+          success: false,
+          error: `Insufficient stock for "${item.product.name}". Available: ${prod ? prod.stock : 0}`,
+        };
       }
     }
 
     const timestamp     = new Date().toISOString();
     const receiptNumber = `RCP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const tendered      = amountTendered ?? cartTotal;
+    const changeDue     = amountTendered !== undefined ? Number(Math.max(0, amountTendered - cartTotal).toFixed(2)) : 0;
 
     const saleRecord: SaleTransaction = {
-      id: `sale-${Date.now()}`,
+      id: generateId('sale'),
       receiptNumber,
       items: cart.map(item => ({
         productId:   item.product.id,
@@ -383,25 +466,32 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
       tax: cartTax,
       total: cartTotal,
       paymentMethod,
-      amountTendered: amountTendered || cartTotal,
-      change: amountTendered ? Number(Math.max(0, amountTendered - cartTotal).toFixed(2)) : 0,
+      amountTendered: tendered,
+      change: changeDue,
       timestamp,
       cashierId:   currentUser?.id   || 'anon',
       cashierName: currentUser?.name || 'Staff Member',
     };
 
+    const soldIds = new Set(cart.map(c => c.product.id));
     const newLogs: StockActivityLog[] = [];
     const updatedProducts = products.map(prod => {
       const cartItem = cart.find(c => c.product.id === prod.id);
       if (cartItem) {
         const newStock = prod.stock - cartItem.quantity;
         newLogs.push({
-          id: `act-${Date.now()}-${prod.id}`, timestamp,
-          productId: prod.id, productName: prod.name, sku: prod.sku,
+          id: generateId('act'),
+          timestamp,
+          productId: prod.id,
+          productName: prod.name,
+          sku: prod.sku,
           actionType: 'Sale',
-          quantityChange: -cartItem.quantity, previousStock: prod.stock, newStock,
+          quantityChange: -cartItem.quantity,
+          previousStock: prod.stock,
+          newStock,
           reason: `Receipt #${receiptNumber}`,
-          userId: currentUser?.id || 'sys', userName: currentUser?.name || 'Staff Member',
+          userId: currentUser?.id || 'sys',
+          userName: currentUser?.name || 'Staff Member',
         });
         return { ...prod, stock: newStock, updatedAt: timestamp };
       }
@@ -414,56 +504,77 @@ export const HardwareStoreProvider: React.FC<{ children: React.ReactNode }> = ({
     clearCart();
 
     // Persist to Supabase
-    apiFetch('/api/sales', { method: 'POST', body: JSON.stringify(saleRecord) });
-    apiFetch('/api/logs',  { method: 'POST', body: JSON.stringify(newLogs) });
+    void apiFetch('/api/sales', { method: 'POST', body: JSON.stringify(saleRecord) });
+    void apiFetch('/api/logs',  { method: 'POST', body: JSON.stringify(newLogs) });
     updatedProducts
-      .filter(p => cart.some(c => c.product.id === p.id))
-      .forEach(p => apiFetch('/api/products', { method: 'POST', body: JSON.stringify(p) }));
+      .filter(p => soldIds.has(p.id))
+      .forEach(p => void apiFetch('/api/products', { method: 'POST', body: JSON.stringify(p) }));
 
     return { success: true, sale: saleRecord };
-  };
+  }, [cart, cartSubtotal, cartTax, cartTotal, clearCart, currentUser, products]);
 
   // ── Staff management ──────────────────────────────────────────────────────
 
-  const addStaff = (userData: Omit<User, 'id' | 'createdAt'>) => {
+  const addStaff = useCallback((userData: Omit<User, 'id' | 'createdAt'>) => {
     const newUser: User = {
       ...userData,
       username: userData.username || userData.email.split('@')[0],
       password: userData.password || 'password123',
-      id: `user-staff-${Date.now()}`,
+      id: generateId('user-staff'),
       createdAt: new Date().toISOString(),
     };
     setUsers(prev => [...prev, newUser]);
-    apiFetch('/api/users', { method: 'POST', body: JSON.stringify(newUser) });
-  };
+    void apiFetch('/api/users', { method: 'POST', body: JSON.stringify(newUser) });
+  }, []);
 
-  const toggleStaffStatus = (id: string) => {
-    setUsers(prev => prev.map(u => {
-      if (u.id !== id) return u;
-      const updated = { ...u, status: u.status === 'active' ? ('inactive' as const) : ('active' as const) };
-      apiFetch(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: updated.status }) });
-      return updated;
-    }));
-  };
+  const toggleStaffStatus = useCallback((id: string) => {
+    const target = users.find(u => u.id === id);
+    if (!target) return;
 
-  const resetStaffPassword = () => {
+    const nextStatus: User['status'] = target.status === 'active' ? 'inactive' : 'active';
+    setUsers(prev => prev.map(u => (u.id === id ? { ...u, status: nextStatus } : u)));
+
+    void apiFetch(`/api/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus }),
+    });
+  }, [users]);
+
+  const resetStaffPassword = useCallback((userId: string) => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let tempPassword = 'HW-';
     for (let i = 0; i < 6; i++) {
       tempPassword += chars.charAt(Math.floor(Math.random() * chars.length));
     }
-    return { tempPassword };
-  };
 
-  const resetToMockData = () => {
-    setCurrentUser(INITIAL_USERS[0]);
+    setUsers(prev => prev.map(u => (u.id === userId ? { ...u, password: tempPassword } : u)));
+    setCurrentUser(prev => (prev && prev.id === userId ? { ...prev, password: tempPassword } : prev));
+
+    void apiFetch(`/api/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password: tempPassword }),
+    });
+
+    return { tempPassword };
+  }, []);
+
+  const resetToMockData = useCallback(() => {
+    Object.values(STORAGE_KEYS).forEach(key => {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    const nextUser =
+      currentUser?.role === 'staff' ? INITIAL_USERS[1] : INITIAL_USERS[0];
+    setCurrentUser(nextUser);
     setUsers(INITIAL_USERS);
     setProducts(INITIAL_PRODUCTS);
     setSales(INITIAL_SALES);
     setActivityLogs(INITIAL_ACTIVITY_LOGS);
-    setCart([]);
-    localStorage.clear();
-  };
+    setRawCart([]);
+  }, [currentUser?.role]);
 
   return (
     <HardwareStoreContext.Provider
